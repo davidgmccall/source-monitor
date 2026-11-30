@@ -139,3 +139,58 @@ class SourceMonitorTests(unittest.TestCase):
             with self.subTest(interval=interval, settle=settle):
                 with self.assertRaises(ValueError):
                     SourceMonitor(self.root, check_interval=interval, settle_time=settle)
+
+    def test_invalid_nonfinite_intervals_and_clock(self):
+        for value in (float('nan'), float('inf'), -float('inf')):
+            for option in ('check_interval', 'settle_time'):
+                with self.subTest(value=value, option=option):
+                    with self.assertRaises(ValueError):
+                        SourceMonitor(self.root, **{option: value})
+        with self.assertRaises(TypeError):
+            SourceMonitor(self.root, clock=None)
+
+    def test_literal_names_and_suffix_validation(self):
+        for name in ('', '.', '..', 'pkg/sub', 'pkg\\sub', 'bad\x00name', 123):
+            for option in ('extra_files', 'exclude_names', 'directories'):
+                with self.subTest(name=name, option=option):
+                    value = {name: '.py'} if option == 'directories' else (name,)
+                    with self.assertRaises(ValueError):
+                        SourceMonitor(self.root, **{option: value})
+        for suffix in ('py', '', '.', 'pkg/sub', 123):
+            for option in ('root_suffixes', 'directories'):
+                with self.subTest(suffix=suffix, option=option):
+                    value = {'pkg': (suffix,)} if option == 'directories' else (suffix,)
+                    with self.assertRaises(ValueError):
+                        SourceMonitor(self.root, **{option: value})
+
+    def test_explicit_root_files_and_single_string_options(self):
+        self.monitor = SourceMonitor(
+            self.root, root_suffixes=(), directories={'pkg': '.py'},
+            extra_files='main.py', exclude_names='private.py',
+            settle_time=0, clock=lambda: self.now,
+        )
+        self.assertEqual(self.poll(0), ())
+        for name in ('main.py', 'other.py', 'pkg/main.py', 'pkg/private.py'):
+            self.write(name)
+        self.assertEqual(self.poll(5), ('main.py', 'pkg/main.py'))
+        self.monitor = SourceMonitor(self.root, root_suffixes='.ini',
+                                     settle_time=0, clock=lambda: self.now)
+        self.assertEqual(self.poll(10), ())
+        self.write('settings.ini')
+        self.write('another.py')
+        self.assertEqual(self.poll(15), ('settings.ini',))
+
+    def test_configuration_copies_mutable_inputs(self):
+        suffixes = ['.py']
+        directories = {'pkg': suffixes}
+        extras = ['app.ini']
+        self.monitor = SourceMonitor(self.root, directories=directories,
+                                     extra_files=extras, settle_time=0,
+                                     clock=lambda: self.now)
+        self.assertEqual(self.poll(0), ())
+        suffixes.append('.txt')
+        directories['other'] = ['.py']
+        extras.append('other.ini')
+        for name in ('pkg/main.py', 'pkg/file.txt', 'other/main.py', 'app.ini', 'other.ini'):
+            self.write(name)
+        self.assertEqual(self.poll(5), ('app.ini', 'pkg/main.py'))

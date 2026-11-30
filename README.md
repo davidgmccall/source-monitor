@@ -4,11 +4,51 @@ Dependency-free Python source-change detection for long-running applications.
 The monitor reports settled changes; the application decides whether and how to
 restart. It does not launch processes, send notifications or start threads.
 
-## Development status
+## Release version
 
-Initial standalone repository, based on the Phase 16j.2 monitor. The public API
-and packaging are under review before the first release. Python 3.13 and 3.14
-are the intended supported versions. No distribution has been published yet.
+Version `1.0.0` is the initial standalone release of Source Monitor. Python
+3.13 and 3.14 are the supported versions. GitHub and GitLab run regression
+and packaging CI on both versions. The monitor has no runtime dependencies.
+
+## Installation and building
+
+The distribution is named `dgm-source-monitor`; the import remains
+`from source_monitor import SourceMonitor`. There are no runtime dependencies
+or command-line entry points. The build backend requires setuptools 84.1.0 or
+newer. Use a virtual environment for development, or an existing application
+environment for installation.
+
+From the repository root, with approved build dependencies available:
+
+```bash
+python3 -m pip install -e .
+```
+
+Build a wheel and source distribution in a dedicated build environment with
+`build` and the required setuptools version installed:
+
+```bash
+python3 -m build --no-isolation
+```
+
+Install the wheel from the build output (adjust the path to its location):
+
+```bash
+python3 -m pip install --no-index --no-deps dist/dgm_source_monitor-1.0.0-py3-none-any.whl
+```
+
+The source distribution includes only the package's Python modules, packaging
+metadata, README and license (plus backend-generated metadata). Tests and
+phase documentation remain in the repository. Published distributions and
+SHA-256 checksums are provided through the project release pages, once
+published:
+
+- [GitHub releases](https://github.com/davidgmccall/source-monitor/releases)
+- [GitLab releases](https://gitlab.com/davidgmccall-group/source-monitor/-/releases)
+
+Download the wheel and `SHA256SUMS` together with the source distribution,
+then run `sha256sum -c SHA256SUMS` from the download directory before installing.
+No PyPI publication is planned for this release.
 
 ## Usage from a checkout
 
@@ -46,6 +86,63 @@ deployment guarantee. An incomplete scan raises `OSError`, clears pending
 changes and retains the last complete baseline. The caller must handle it.
 The monitor is intended for a single owning thread. After reporting an event,
 it advances its baseline; restart failure recovery is the caller's responsibility.
+
+## Public API
+
+`SourceMonitor(root, *, directories=None, root_suffixes=(".py",),
+extra_files=(), exclude_names=(), check_interval=5.0, settle_time=10.0,
+clock=time.monotonic)`
+
+| Argument | Meaning |
+| --- | --- |
+| `root` | Trusted project directory, made absolute at construction. |
+| `directories` | Mapping of top-level directory basenames to suffixes scanned recursively. |
+| `root_suffixes` | Root-level filename suffixes; use `()` for named files only. |
+| `extra_files` | Additional literal root-level filenames. |
+| `exclude_names` | Literal basenames excluded at every level. |
+| `check_interval` | Finite positive scan interval in seconds. |
+| `settle_time` | Finite nonnegative settling interval in seconds. |
+| `clock` | Callable returning monotonic seconds, primarily for testing. |
+
+Suffix and name options accept either a single string or a collection of
+strings. Suffixes must start with a dot. Names are literal basenames rather
+than paths; invalid options raise an exception during construction. Input
+collections are copied; do not mutate the monitor's configuration after
+construction. Timing values should be ordinary integers or floats.
+
+For a narrowly scoped project, explicitly name root files instead of watching
+all root-level Python files:
+
+```python
+monitor = SourceMonitor(
+    project_root,
+    root_suffixes=(),
+    extra_files=("main.py", "settings.ini"),
+    directories={"app": ".py"},
+)
+monitor.poll()
+```
+
+The first successful `poll()` establishes the baseline. Call it before starting
+normal application work, then poll from the same owning thread. A fresh monitor
+never reports a change solely because a file timestamp predates or exceeds the
+process start time. After an event, the snapshot becomes the new baseline.
+The caller must decide what to do if restart fails. To monitor another project
+root (for example an editable dependency), use a second monitor and coordinate
+settling and restart decisions in the application.
+
+### Boundaries
+
+The scanner is not a filesystem security sandbox or a transactional deployment
+mechanism. It ignores symlink entries during ordinary scans; the root and its
+contents must be trusted. An observed filesystem exception discards the pending
+candidate, but a concurrent update can still produce a mixed snapshot. Polling
+can miss changes that appear and disappear between scans. File metadata changes
+can trigger a restart even when content is unchanged, and content changes not
+reflected in the sampled metadata are not guaranteed to be detected. Source
+monitoring does not ensure that replacement code is syntactically valid or that
+Python's bytecode cache is fresh. These deployment concerns and graceful restart
+handling belong to the application integration.
 
 ## Tests
 

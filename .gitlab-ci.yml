@@ -1,0 +1,39 @@
+stages:
+  - test
+
+tests:
+  stage: test
+  parallel:
+    matrix:
+      - PYTHON_VERSION: ['3.13', '3.14']
+  image: python:${PYTHON_VERSION}
+  script:
+    - python -m pip install -r requirements-dev.txt
+    - bash source-monitor_test.bash
+    - python -m coverage xml
+  artifacts:
+    when: always
+    name: coverage-python-${PYTHON_VERSION}
+    paths:
+      - htmlcov/
+      - coverage.xml
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    expire_in: 1 week
+
+packaging:
+  stage: test
+  parallel:
+    matrix:
+      - PYTHON_VERSION: ['3.13', '3.14']
+  image: python:${PYTHON_VERSION}
+  script:
+    - bash packaging_ci.bash
+  artifacts:
+    when: on_success
+    name: distributions-python-${PYTHON_VERSION}
+    paths:
+      - dist/ci-packaging-*/
+    expire_in: 1 week

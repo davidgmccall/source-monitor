@@ -1,0 +1,3 @@
+global-exclude *
+include pyproject.toml MANIFEST.in README.md LICENSE
+include source_monitor/__init__.py source_monitor/monitor.py

@@ -1,4 +1,5 @@
 """Rate-limited, settled snapshots of explicitly selected project sources."""
+import math
 import os
 from pathlib import Path
 import time
@@ -9,24 +10,55 @@ _IGNORED = frozenset({".git", "__pycache__", "node_modules", "tests", "benchmark
                       "venv", ".venv"})
 
 
+def _names(values):
+    """Freeze a collection of literal basenames, not paths or glob patterns."""
+    if isinstance(values, str):
+        values = (values,)
+    result = frozenset(values)
+    for name in result:
+        if (not isinstance(name, str) or name in ("", ".", "..")
+                or any(char in name for char in ("/", "\\", "\x00"))):
+            raise ValueError("expected literal basenames")
+    return result
+
+
+def _suffixes(values):
+    """Normalize a single suffix or an iterable of suffixes."""
+    if isinstance(values, str):
+        values = (values,)
+    result = tuple(values)
+    for suffix in _names(result):
+        if not suffix.startswith("."):
+            raise ValueError("suffixes must start with a dot")
+    return result
+
+
 class SourceMonitor:
     """Detect a stable change once; leave logging and restarting to the caller.
 
-    Watch root-level Python files, named root files and explicitly selected
+    Watch root-level files by suffix (Python by default), named root files and explicitly selected
     top-level directories (recursively, by suffix). Ignore symlinks, hidden
     entries, generated directories and caller-specified basenames.
     Call poll at startup to establish the baseline, then from the event loop.
     An OSError propagates to the caller; no incomplete snapshot is accepted.
     """
 
-    def __init__(self, root, *, directories=None, extra_files=(), exclude_names=(),
-                 check_interval=5.0, settle_time=10.0, clock=time.monotonic):
-        if check_interval <= 0 or settle_time < 0:
-            raise ValueError("check_interval must be positive and settle_time nonnegative")
+    def __init__(self, root, *, directories=None, root_suffixes=(".py",),
+                 extra_files=(), exclude_names=(), check_interval=5.0,
+                 settle_time=10.0, clock=time.monotonic):
+        if not math.isfinite(check_interval) or check_interval <= 0:
+            raise ValueError("check_interval must be finite and positive")
+        if not math.isfinite(settle_time) or settle_time < 0:
+            raise ValueError("settle_time must be finite and nonnegative")
+        if not callable(clock):
+            raise TypeError("clock must be callable")
         self.root = Path(root).absolute()
-        self.directories = dict(directories or {})
-        self.extra_files = frozenset(extra_files)
-        self.excluded = _IGNORED.union(exclude_names)
+        self.directories = {name: _suffixes(suffixes)
+                            for name, suffixes in dict(directories or {}).items()}
+        _names(self.directories)
+        self.root_suffixes = _suffixes(root_suffixes)
+        self.extra_files = _names(extra_files)
+        self.excluded = _IGNORED.union(_names(exclude_names))
         self.check_interval = check_interval
         self.settle_time = settle_time
         self.clock = clock
@@ -54,7 +86,7 @@ class SourceMonitor:
 
     def _snapshot(self):
         snapshot = {}
-        self._scan(self.root, (".py",), snapshot, root=True)
+        self._scan(self.root, self.root_suffixes, snapshot, root=True)
         return snapshot
 
     def _clear_candidate(self):
