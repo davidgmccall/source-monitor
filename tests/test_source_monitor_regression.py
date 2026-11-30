@@ -33,7 +33,7 @@ class SourceMonitorRegressionTests(unittest.TestCase):
         self.write('main.py')
         self.write('pkg/sub/old.py')
         self.assertEqual(self.poll(0), ())
-        self.write('main.py', 'changed')
+        self.write('main.py', 'changed content')
         self.assertEqual(self.poll(5), ())
         real_scandir = os.scandir
 
@@ -55,7 +55,7 @@ class SourceMonitorRegressionTests(unittest.TestCase):
         self.write('main.py')
         self.write('second.py')
         self.assertEqual(self.poll(0), ())
-        self.write('main.py', 'changed')
+        self.write('main.py', 'changed content')
         real_scandir = os.scandir
 
         class VanishedEntry:
@@ -91,7 +91,7 @@ class SourceMonitorRegressionTests(unittest.TestCase):
             self.write(f'pkg/group{number // 25:02}/module{number:03}.py')
             self.write(f'webserver/node_modules/group{number // 25:02}/file{number:03}.js')
         self.assertEqual(self.poll(0), ())
-        self.write('pkg/group00/module001.py', 'updated')
+        self.write('pkg/group00/module001.py', 'updated content')
         (self.root / 'pkg/group19/module499.py').unlink()
         self.write('pkg/group20/new.py')
         self.write('webserver/node_modules/group00/file000.js', 'ignored update')
@@ -137,9 +137,25 @@ class SourceMonitorRegressionTests(unittest.TestCase):
         os.chdir(other)
         self.write('other/main.py', 'ignored')
         self.assertEqual(self.poll(5), ())
-        self.write('main.py', 'changed')
+        self.write('main.py', 'changed content')
         self.assertEqual(self.poll(10), ())
         self.assertEqual(self.poll(20), ('main.py',))
+
+    def test_same_size_in_place_edit_with_explicit_timestamp(self):
+        path = self.write('main.py', 'initial')
+        before = path.stat()
+        self.assertEqual(self.poll(0), ())
+        path.write_text('changed', encoding='utf-8')
+        # The simulated poll clock does not advance filesystem timestamps.
+        # Set a distinct timestamp instead of relying on the runner's clock.
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns - 2_000_000_000))
+        after = path.stat()
+        self.assertEqual(after.st_size, before.st_size)
+        self.assertEqual(after.st_ino, before.st_ino)
+        self.assertNotEqual(after.st_mtime_ns, before.st_mtime_ns)
+        self.assertEqual(self.poll(5), ())
+        self.assertEqual(self.poll(15), ('main.py',))
+        self.assertEqual(self.poll(20), ())
 
     def test_metadata_only_change_is_reported(self):
         path = self.write('main.py')
@@ -156,7 +172,7 @@ class SourceMonitorRegressionTests(unittest.TestCase):
                               settle_time=0, clock=lambda: self.now)
         self.assertEqual(self.poll(0), ())
         self.assertEqual(other.poll(), ())
-        self.write('main.py', 'changed')
+        self.write('main.py', 'changed content')
         self.write('settings.ini')
         self.assertEqual(self.poll(5), ())
         self.assertEqual(other.poll(), ('settings.ini',))

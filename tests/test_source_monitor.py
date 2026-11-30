@@ -97,7 +97,7 @@ class SourceMonitorTests(unittest.TestCase):
     def test_scan_error_discards_candidate_and_retries(self):
         self.write("main.py")
         self.assertEqual(self.poll(0), ())
-        self.write("main.py", "changed")
+        self.write("main.py", "changed content")
         self.assertEqual(self.poll(5), ())
         with patch("source_monitor.monitor.os.scandir", side_effect=PermissionError("denied")):
             with self.assertRaises(PermissionError):
