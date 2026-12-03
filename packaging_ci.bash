@@ -4,6 +4,11 @@ set -euo pipefail
 umask 077
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 python="$(command -v python3)"
+# Derive a stable timestamp before entering the isolated build environment.
+SOURCE_DATE_EPOCH="$(git -C "$root" log -1 --format=%ct)"
+[[ "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]] || { echo "Missing commit timestamp" >&2; exit 1; }
+export SOURCE_DATE_EPOCH TZ=UTC LC_ALL=C
+printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
 run() { printf '\n\033[7m %s \033[0m\n' "$*"; "$@"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'Linux x86_64 runner required'
@@ -62,6 +67,7 @@ version=$("$build_python" -I -c 'import sys,tomllib; print(tomllib.load(open(sys
 base="dgm_source_monitor-$version"
 wheel="$base-py3-none-any.whl"
 sdist="$base.tar.gz"
+run "$build_python" -I "$root/normalize_sdist.py" "$work/artifacts/$sdist"
 (cd "$work/artifacts"; sha256sum "$sdist" "$wheel" > SHA256SUMS; run sha256sum -c SHA256SUMS)
 run "$build_python" -I "$work/source/tools/verify_distributions.py" "$work/artifacts" "$work/verified"
 scan "$work/verified"
