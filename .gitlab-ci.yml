@@ -1,5 +1,6 @@
 stages:
   - test
+  - compare
 
 tests:
   stage: test
@@ -30,10 +31,24 @@ packaging:
       - PYTHON_VERSION: ['3.13', '3.14']
   image: python:${PYTHON_VERSION}
   script:
-    - bash packaging_ci.bash
+    - bash verify_reproducibility.bash
+    - |
+      mapfile -t builds < <(find dist -maxdepth 1 -type d -name 'ci-packaging-*' | sort)
+      [[ ${#builds[@]} == 2 ]]
+      mkdir -p "ci-distributions/${PYTHON_VERSION}"
+      cp -- "${builds[0]}"/* "ci-distributions/${PYTHON_VERSION}/"
   artifacts:
     when: on_success
     name: distributions-python-${PYTHON_VERSION}
     paths:
-      - dist/ci-packaging-*/
+      - ci-distributions/${PYTHON_VERSION}/
     expire_in: 1 week
+
+reproducibility:
+  stage: compare
+  image: python:3.14
+  needs:
+    - job: packaging
+      artifacts: true
+  script:
+    - bash verify_reproducibility.bash ci-distributions/3.13 ci-distributions/3.14
