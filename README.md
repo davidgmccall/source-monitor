@@ -18,6 +18,48 @@ or command-line entry points. The build backend requires setuptools 84.1.0 or
 newer. Use a virtual environment for development, or an existing application
 environment for installation.
 
+### Install directly from GitHub or GitLab
+
+Use Python 3.13 or later (tested on Linux with Python 3.13 and 3.14), Git,
+and pip in a virtual environment or the intended application environment.
+Choose one of the following commands; PyPI publication is not required.
+The build may download setuptools (84.1.0 or newer).
+
+**GitHub (latest default-branch source):**
+
+```bash
+python3 -m pip install "git+https://github.com/davidgmccall/source-monitor.git"
+```
+
+**GitLab (latest default-branch source):**
+
+```bash
+python3 -m pip install "git+https://gitlab.com/davidgmccall-group/source-monitor.git"
+```
+
+For reproducible release selection, use a release tag instead (choose either mirror):
+
+```bash
+python3 -m pip install "git+https://github.com/davidgmccall/source-monitor.git@v1.0.0"
+python3 -m pip install "git+https://gitlab.com/davidgmccall-group/source-monitor.git@v1.0.0"
+```
+
+Verify the installation:
+
+```bash
+python3 -m pip show dgm-source-monitor
+python3 -m pip check
+python3 -c 'from source_monitor import SourceMonitor'
+```
+
+A Git installation builds from source; it is not the checksum-verified release
+wheel. For audited deployments, prefer the published wheel and verify its
+SHA-256 checksum. To upgrade to a newer released version, select its tag and
+add `--upgrade`. An unchanged package version may require
+`--force-reinstall` to refresh development code.
+
+### Development installation and building
+
 From the repository root, with approved build dependencies available:
 
 ```bash
@@ -40,8 +82,7 @@ python3 -m pip install --no-index --no-deps dist/dgm_source_monitor-1.0.0-py3-no
 The source distribution includes only the package's Python modules, packaging
 metadata, README and license (plus backend-generated metadata). Tests and
 phase documentation remain in the repository. Published distributions and
-SHA-256 checksums are provided through the project release pages, once
-published:
+SHA-256 checksums are provided through the project release pages:
 
 - [GitHub releases](https://github.com/davidgmccall/source-monitor/releases)
 - [GitLab releases](https://gitlab.com/davidgmccall-group/source-monitor/-/releases)
