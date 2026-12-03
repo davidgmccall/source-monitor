@@ -58,6 +58,22 @@ SHA-256 checksum. To upgrade to a newer released version, select its tag and
 add `--upgrade`. An unchanged package version may require
 `--force-reinstall` to refresh development code.
 
+### Public installation release checks
+
+Maintainers can verify both public mirrors and the current release tag from
+fresh environments after publishing and synchronizing them:
+
+```bash
+PYTHON=python3.13 bash verify_git_install.bash all both
+PYTHON=python3.14 bash verify_git_install.bash all both
+```
+
+Selectors: `main|release|all` and `github|gitlab|both`.
+The expected package version comes from the checkout's `pyproject.toml`.
+HTTPS tests disable interactive Git authentication and credential helpers.
+Network-dependent checks run separately from ordinary CI.
+See [Phase 17 verification](documentation/GIT-INSTALL-17.md) for recorded results.
+
 ### Development installation and building
 
 From the repository root, with approved build dependencies available:
